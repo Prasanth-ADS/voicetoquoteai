@@ -1,9 +1,11 @@
 import { useState, useRef } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Mic, Square, Loader2, Sparkles, Quote, Wand2 } from 'lucide-react'
+import AudioVisualizer from './components/AudioVisualizer'
 import './App.css'
 
 function App() {
     const [isRecording, setIsRecording] = useState(false)
-    const [audioBlob, setAudioBlob] = useState(null)
     const [transcription, setTranscription] = useState(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState(null)
@@ -25,8 +27,6 @@ function App() {
 
             mediaRecorderRef.current.onstop = () => {
                 const blob = new Blob(chunksRef.current, { type: 'audio/webm' })
-                setAudioBlob(blob)
-                // Automatically transcribe after stop
                 handleTranscribe(blob)
             }
 
@@ -36,7 +36,7 @@ function App() {
             setError(null)
         } catch (err) {
             console.error("Error accessing microphone:", err)
-            setError("Could not access microphone. Please ensure permissions are granted.")
+            setError("Could not access microphone. Please check permissions.")
         }
     }
 
@@ -44,7 +44,6 @@ function App() {
         if (mediaRecorderRef.current && isRecording) {
             mediaRecorderRef.current.stop()
             setIsRecording(false)
-            // Stop all tracks to release microphone
             mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop())
         }
     }
@@ -55,10 +54,8 @@ function App() {
 
         try {
             const formData = new FormData()
-            // File name is required by FastAPI UploadFile, though content matters more
             formData.append('file', blob, 'recording.webm')
 
-            // Assuming backend is running on localhost:8000
             const response = await fetch('http://localhost:8000/transcribe', {
                 method: 'POST',
                 body: formData,
@@ -72,52 +69,103 @@ function App() {
             setTranscription(data)
         } catch (err) {
             console.error("Transcription error:", err)
-            setError("Failed to transcribe audio. Is the backend running?")
+            setError("Failed to transcribe. Is the backend running?")
         } finally {
             setLoading(false)
         }
     }
 
     return (
-        <div className="container">
-            <h1>VoiceQuote AI</h1>
-
-            <div className="recorder-section">
-                <button
-                    className={`mic-button ${isRecording ? 'recording' : ''}`}
-                    onClick={isRecording ? stopRecording : startRecording}
-                    disabled={loading}
-                >
-                    {isRecording ? (
-                        <div className="stop-icon" />
-                    ) : (
-                        <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor">
-                            <path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3z" />
-                            <path d="M17 11c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z" />
-                        </svg>
-                    )}
-                </button>
-                <p className="status-text">
-                    {loading ? "Transcribing..." : isRecording ? "Listening..." : "Tap to Speak"}
-                </p>
+        <div className="app-container">
+            <div className="background-shapes">
+                <div className="shape shape-1"></div>
+                <div className="shape shape-2"></div>
             </div>
 
-            {error && (
-                <div className="error-message">
-                    {error}
-                </div>
-            )}
+            <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="main-card glass-panel"
+            >
+                <header>
+                    <motion.div
+                        initial={{ scale: 0.8 }}
+                        animate={{ scale: 1 }}
+                        className="logo-container"
+                    >
+                        <div className="icon-bg">
+                            <Wand2 size={28} color="white" />
+                        </div>
+                        <h1>Voice<span className="gradient-text">Quote</span> AI</h1>
+                    </motion.div>
+                    <p className="subtitle">Turn speech into memorable quotes instantly</p>
+                </header>
 
-            {transcription && (
-                <div className="result-card">
-                    <h2>Transcription</h2>
-                    <p className="transcript-text">"{transcription.transcript}"</p>
-                    <div className="meta-data">
-                        <span>Confidence: {(transcription.confidence * 100).toFixed(1)}%</span>
-                        {transcription.language && <span>Language: {transcription.language}</span>}
+                <div className="recorder-section">
+                    <div className="visualizer-container">
+                        <AudioVisualizer isRecording={isRecording} />
+                        <motion.p
+                            animate={{ opacity: isRecording ? 1 : 0.5 }}
+                            className="status-text"
+                        >
+                            {loading ? "Processing..." : isRecording ? "Listening..." : "Tap to speak"}
+                        </motion.p>
                     </div>
+
+                    <motion.button
+                        className={`mic-button ${isRecording ? 'recording' : ''} ${loading ? 'loading' : ''}`}
+                        onClick={isRecording ? stopRecording : startRecording}
+                        disabled={loading}
+                        whileHover={{ scale: 1.05 }}
+                        whileTap={{ scale: 0.95 }}
+                    >
+                        {loading ? (
+                            <Loader2 className="spin-icon" size={32} />
+                        ) : isRecording ? (
+                            <Square fill="currentColor" size={28} />
+                        ) : (
+                            <Mic size={32} />
+                        )}
+                    </motion.button>
                 </div>
-            )}
+
+                <AnimatePresence mode="wait">
+                    {error && (
+                        <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="error-message"
+                        >
+                            {error}
+                        </motion.div>
+                    )}
+
+                    {transcription && (
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.9 }}
+                            className="result-card glass-panel-inner"
+                        >
+                            <label className="result-label"><Quote size={14} /> Generated Quote</label>
+                            <p className="transcript-text">"{transcription.transcript}"</p>
+
+                            <div className="meta-data">
+                                <span className="tag">
+                                    <Sparkles size={12} />
+                                    {(transcription.confidence * 100).toFixed(0)}% Match
+                                </span>
+                                {transcription.language && (
+                                    <span className="tag language-tag">
+                                        {transcription.language.toUpperCase()}
+                                    </span>
+                                )}
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+            </motion.div>
         </div>
     )
 }
